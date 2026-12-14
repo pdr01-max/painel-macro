@@ -2,3 +2,6 @@ __pycache__/
 *.py[cod]
 .venv/
 .env
+data_cache/
+pdf guide/
+dist/

@@ -11,8 +11,8 @@ FastAPI (backend/ETL) + HTML/JS com Plotly (frontend). Mesmo modelo de deploy do
 ## Estrutura
 | Arquivo | Papel |
 |---|---|
-| `macro_data.py` | ETL (BCB/SGS, IBGE/SIDRA, FRED), cache em memória de 6h, fallback simulado, transformações |
-| `api_app.py` | Rotas: `/` (página), `/api/aba/{inflacao,atividade,externo,eua}`, `/api/refresh`, `/health` |
+| `macro_data.py` | ETL (BCB/SGS, IBGE/SIDRA, FRED), cache em memória de 6h + último dado real salvo em `data_cache/`, transformações |
+| `api_app.py` | Rotas: `/` (página), `/api/aba/{inflacao,juros,atividade,fiscal,credito,externo,eua}`, `/api/refresh`, `/health` |
 | `static/` | `index.html`, `app.js` (gráficos, filtro de período, download CSV), `style.css` |
 
 ## Fontes
@@ -23,11 +23,24 @@ FastAPI (backend/ETL) + HTML/JS com Plotly (frontend). Mesmo modelo de deploy do
 - **Aberturas do IPCA (SGS)**: grupos (1635–1643), serviços/industriais/alimentação no domicílio (10844, 27863, 27864),
   núcleos (4466, 11426, 16122, 28750, 11427, 16121, 27839, 28751), outras classificações (11428, 4449, 4447, 4448, 10843, 10842, 10841),
   difusão (21379) e IPCA 12m oficial (13522). Acumulado 12m calculado a partir do m/m.
-- **Curva DI x Pré**: arquivo público TaxaSwap da B3 (`b3.com.br/pesquisapregao/download?filelist=TSaammdd.ex_,`) — último pregão, ~1 mês e ~1 ano antes. Fallback Nelson-Siegel simulado.
+- **BCB/SGS (adicionais)**: INPC (188), IGP-DI (190), IPA-M/IPC-M/INCC-M (7450/7453/7456), CDI (4389), TJLP (256).
+- **Focus (BCB/Olinda)**: mediana do IPCA para ano corrente, +1, +2 e 12 meses à frente (suavizada).
+- **Tesouro Direto** (Tesouro Transparente, `PrecoTaxaTesouroDireto.csv`): Prefixado e IPCA+ interpolados em 3 e 5 anos → juro real e inflação implícita.
+- **IBGE/SIDRA 5932**: PIB real trimestral e componentes (demanda e oferta), t/t-1 dessazonalizado e a/a. **SIDRA 5906**: volume de serviços (PMS).
+- **Ipeadata**: NUCI da indústria (FGV), ICEI (CNI), confiança da construção (FGV) e do consumidor (Fecomercio SP).
+- **Fiscal (BCB/SGS)**: NFSP do setor público consolidado em 12 meses, % PIB — nominal (5727), primário (5793), juros (5760), exibidas com sinal invertido (positivo = superávit); DBGG (13762) e DLSP (4513).
+- **Crédito (BCB/SGS)**: saldos PF/PJ (20541/20540) e livres/direcionados (20542/20593), crédito/PIB (20622), concessões (20631), juros médios (20714–20717), spread (20783), inadimplência total/PJ/PF (21082–21084).
+- **Setor externo (BCB/SGS)**: transações correntes e IDP em 12 meses, % PIB (23079/23080), transações correntes mensais em US$ mi (22701), câmbio real efetivo IPCA (11752).
+- **EUA (FRED)**: desemprego U-3/U-6, participação, emprego/população, salário/hora (BLS); PIB real % t/t anualizado e contribuições de consumo, investimento, governo e exportações líquidas (BEA).
+- **Histórico da curva DI**: último pregão de cada mês (5 anos) do TaxaSwap da B3, vértices 6m–10a; baixado de forma incremental.
+- **Curva DI x Pré**: arquivo público TaxaSwap da B3 (`b3.com.br/pesquisapregao/download?filelist=TSaammdd.ex_,`) — último pregão, ~1 mês e ~1 ano antes. Se a B3 falhar, usa a última curva salva.
 
 Localmente a chave do FRED fica em `.env` (`FRED_API_KEY=...`), que está no `.gitignore` — nunca comite esse arquivo.
 
-Séries que falham caem para dados simulados (marcados “Simulado”) e são retentadas em 10 min.
+**Não há dados simulados.** Se uma fonte falha, o painel mantém o último dado real baixado (em `data_cache/`) e tenta de novo em 10 min. Sem nenhum download anterior, a série aparece como “Indisponível”.
+
+## Prévia estática
+`.venv\Scripts\python.exe tools\snapshot.py` gera `dist/preview.html`: um único HTML com os dados embutidos, para ver o painel fora do computador local.
 
 ## Deploy no Render
 1. Suba esta pasta para um repositório no GitHub (o `.venv` está no `.gitignore`).

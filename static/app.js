@@ -80,18 +80,18 @@ function csvChart(c) {
 function renderKpis(kpis) {
   $("#kpis").innerHTML = kpis.map((k) => {
     const d = k.delta == null ? "" : `<div class="d ${k.delta >= 0 ? "up" : "dn"}">${k.delta >= 0 ? "▲" : "▼"} ${nf(Math.abs(k.delta), k.casas)} vs. anterior</div>`;
-    return `<div class="kpi"><div class="l">${esc(k.label)} · ${k.ref} ${k.simulado ? '<span class="tag sim">Simulado</span>' : ""}</div>
-      <div class="v">${nf(k.valor, k.casas)}${esc(k.suf)}</div>${d}</div>`;
+    const v = k.valor == null ? '<span class="tag sim">Indisponível</span>' : `${nf(k.valor, k.casas)}${esc(k.suf)}`;
+    return `<div class="kpi"><div class="l">${esc(k.label)} · ${k.ref}</div>
+      <div class="v">${v}</div>${d}</div>`;
   }).join("");
 }
 
 function fontes(c) {
   c = resolve(c);
   let fs = c.fonte ? [c.fonte] : [...new Set(c.series.map((s) => s.fonte))];
-  const sim = fs.filter((f) => f.startsWith("Simulado"));
   if (fs.length > 3) fs = [...new Set(fs.map((f) => (f.startsWith("BCB/SGS") ? "BCB/SGS" : f)))];
-  let h = fs.map((f) => `<span class="tag ${f.startsWith("Simulado") ? "sim" : ""}">${esc(f)}</span>`).join(" ");
-  if (c.rows && c.tipo === "table" && c.rows.some((r) => r.simulado)) h += ' <span class="tag sim">Algumas linhas simuladas</span>';
+  let h = fs.map((f) => `<span class="tag ${f === "Indisponível" ? "sim" : ""}">${esc(f)}</span>`).join(" ");
+  if (c.rows && c.tipo === "table" && c.rows.some((r) => r.indisponivel)) h += ' <span class="tag sim">Algumas linhas indisponíveis</span>';
   return h + (c.nota ? ` <span>${esc(c.nota)}</span>` : "");
 }
 
@@ -123,6 +123,10 @@ function traces(c) {
         line: { color: COLORS[i], width: i ? 1.5 : 2.5, dash: i ? "dot" : "solid" } }; });
   }
   const ss = seriesVisiveis(c);
+  if (c.tipo === "stack") // barras empilhadas (contribuições) + série marcada como linha (total)
+    return ss.map((s, i) => s.linha
+      ? { type: "scatter", mode: "lines+markers", name: s.nome, x: s.x, y: s.y, line: { color: "#14161a", width: 2 }, marker: { size: 5 } }
+      : { type: "bar", name: s.nome, x: s.x, y: s.y, marker: { color: COLORS[i % COLORS.length] } });
   return ss.map((s, i) => c.tipo === "bar"
     ? { type: "bar", name: s.nome, x: s.x, y: s.y, marker: { color: ss.length === 1 ? s.y.map((v) => (v >= 0 ? "#2a9d8f" : "#d1495b")) : COLORS[i] } }
     : { type: "scatter", mode: "lines", name: s.nome, x: s.x, y: s.y, line: { color: COLORS[i], width: 2 } });
@@ -133,7 +137,7 @@ function tabela(c) {
   let bloco = "";
   const body = c.rows.map((r) => {
     const sep = r.bloco !== bloco ? `<tr class="grp"><td colspan="6">${esc((bloco = r.bloco))}</td></tr>` : "";
-    return `${sep}<tr><td>${esc(r.item)}${r.simulado ? ' <span class="tag sim">Sim.</span>' : ""}</td><td class="mute">${r.codigo_sgs}</td>
+    return `${sep}<tr><td>${esc(r.item)}${r.indisponivel ? ' <span class="tag sim">Indisp.</span>' : ""}</td><td class="mute">${r.codigo_sgs}</td>
       <td class="mute">${r.ref}</td><td>${f(r.mm_anterior)}</td><td><b>${f(r.mm_ultimo)}</b></td><td>${f(r.acum_12m)}</td></tr>`;
   }).join("");
   return `<div class="tbl"><table><thead><tr><th>Item</th><th>SGS</th><th>Ref.</th><th>m/m anterior</th><th>m/m último</th><th>12m</th></tr></thead><tbody>${body}</tbody></table></div>`;
@@ -150,6 +154,7 @@ function plot(c) {
   if (c.tipo === "hbar") { lay.margin.l = 170; lay.hovermode = "closest"; lay.xaxis.title = { text: "p.p.", font: { size: 11 } }; delete lay.yaxis.title; }
   if (c.tipo === "curve") { lay.hovermode = "x"; lay.xaxis.title = { text: "Vencimento (anos)", font: { size: 11 } }; }
   if (c.tipo === "bar") lay.barmode = "group";
+  if (c.tipo === "stack") lay.barmode = "relative";
   Plotly.react(`plot_${c.id}`, traces(c), lay, CONFIG);
 }
 
